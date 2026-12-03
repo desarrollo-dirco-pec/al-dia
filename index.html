@@ -363,7 +363,16 @@ const EN_GOOGLE = typeof google !== 'undefined' && !!(google.script && google.sc
 function api(fn, ...args){
   if (EN_GOOGLE) return new Promise((res, rej) => { google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args); });
   return fetch(API_URL, {method: 'POST', credentials: 'omit', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args})})
-    .then(r => r.text()).then(t => { let j; try{ j = JSON.parse(t); }catch(e){ throw new Error('El servidor no respondió bien. Revisa que la app de Apps Script esté publicada para cualquier usuario.'); } if (j.error) throw new Error(j.error); return j.r; });
+    .catch(() => { throw new Error('No se pudo llegar al servidor de Google. Revisa la conexión a internet.'); })
+    .then(r => r.text()).then(t => { let j; try{ j = JSON.parse(t); }catch(e){ throw new Error(motivoServidor(t)); } if (j.error) throw new Error(j.error); return j.r; });
+}
+/* Si Google responde una página en vez de datos, explica por qué */
+function motivoServidor(t){
+  const s = String(t || '');
+  if (/doPost/i.test(s)) return 'El servidor de Google todavía no tiene la versión nueva. En Apps Script pega el Code.gs nuevo, guarda y en Implementar › Gestionar implementaciones edita la que ya existe con Nueva versión.';
+  if (/accounts\.google\.com|ServiceLogin|signin/i.test(s)) return 'Google pide iniciar sesión. En Gestionar implementaciones la opción Quién tiene acceso debe ser Cualquier usuario.';
+  if (/no se encontr|not found|unable to open|no se puede abrir/i.test(s)) return 'Google no encuentra la app en esa dirección. Puede que se haya creado una implementación nueva con otra dirección.';
+  return 'El servidor de Google respondió algo inesperado. ' + s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 const esSesion = e => /SESION/.test(String(e && e.message || e));
 const clon = o => JSON.parse(JSON.stringify(o));
@@ -492,7 +501,7 @@ function pantallaEntrar(msg){
       if (r.ok){ entrarCon(r.token); return; }
       if (r.crearPin){ pantallaCrearPin(c, r.nombre); return; }
       $('#lMsg').innerHTML = '<div class="msg bad">' + esc(r.msg) + '</div>'; $('#lPin').value = ''; $('#lPin').focus();
-    }catch(e){ $('#lMsg').innerHTML = '<div class="msg bad">No hay conexión con el servidor. Intenta de nuevo.</div>'; }
+    }catch(e){ $('#lMsg').innerHTML = '<div class="msg bad">' + esc(e && e.message || 'No hay conexión con el servidor. Intenta de nuevo.') + '</div>'; }
     $('#lBtn').disabled = false; $('#lBtn').textContent = 'Entrar';
   };
 }
